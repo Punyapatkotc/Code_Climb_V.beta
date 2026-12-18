@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Code Climb</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans+Thai:wght@400;600;700&display=swap">
+<style>
+:root{--bg:#f2f5f8;--ink:#12263a;--mut:#5d7083;--line:#cdd7e1;--card:#fff;--acc:#2a5bd7;--ok:#17855b;--bad:#c4402f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans Thai",system-ui,sans-serif}
+main{max-width:680px;margin:0 auto;padding:32px 16px 64px}
+h1{font-size:2rem;margin:0;letter-spacing:-.02em}
+.sub{color:var(--mut);margin:4px 0 24px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;margin-bottom:16px}
+input,button{font:inherit;padding:10px 12px;border-radius:6px;border:1px solid var(--line)}
+input{background:#fff;color:var(--ink)}
+button{cursor:pointer;background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+button.ghost{background:var(--card);color:var(--ink);border-color:var(--line)}
+:focus-visible{outline:3px solid #8fb0ff;outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row input{flex:1;min-width:150px}
+.step{display:flex;justify-content:space-between;align-items:center;width:calc(100% - var(--i)*14px);margin:0 0 6px calc(var(--i)*14px);text-align:left;border-left:5px solid var(--line)}
+.step.easy{border-left-color:#7fb8a0}.step.mid{border-left-color:#e0b04a}.step.hard{border-left-color:#c4402f}
+.step[disabled]{opacity:.45;cursor:not-allowed}
+.step .st{font-size:.85rem;color:var(--mut)}
+pre{margin:0 0 12px;padding:14px;background:#12263a;color:#eaf1f8;border-radius:6px;overflow-x:auto;font:14px/1.6 "IBM Plex Mono",monospace}
+#msg{min-height:1.6em;margin-top:10px;font-weight:600}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>Code Climb</h1>
+<p class="sub">อ่านโค้ดให้ออก แล้วไต่ขึ้นไปทีละเลเวล จากง่ายไปยาก</p>
+
+<section id="auth" class="box hidden">
+  <div class="row"><input id="u" placeholder="ชื่อผู้ใช้" autocomplete="username"><input id="p" type="password" placeholder="รหัสผ่าน" autocomplete="current-password"></div>
+  <div class="row" style="margin-top:10px"><button onclick="auth('login')">เข้าสู่ระบบ</button><button class="ghost" onclick="auth('register')">สมัครสมาชิก</button></div>
+  <div id="amsg" style="margin-top:8px;color:var(--bad)"></div>
+</section>
+
+<section id="game" class="hidden">
+  <div id="list"></div>
+  <div class="box hidden" id="play">
+    <strong>โค้ดนี้จะพิมพ์อะไรออกมา?</strong>
+    <pre id="pcode"></pre>
+    <div class="row"><input id="ans" placeholder="พิมพ์ผลลัพธ์"><button onclick="send()">ส่งคำตอบ</button></div>
+    <div id="msg"></div>
+  </div>
+  <button class="ghost" onclick="out()">ออกจากระบบ</button>
+</section>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const TIER={easy:'ง่าย',mid:'กลาง',hard:'ยาก'};
+let cur=null;
+async function api(path,body){
+  const r=await fetch('/api/'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body&&JSON.stringify(body)});
+  return {ok:r.ok,data:await r.json()};
+}
+async function load(){
+  const r=await api('levels');
+  $('#auth').classList.toggle('hidden',r.ok);
+  $('#game').classList.toggle('hidden',!r.ok);
+  if(!r.ok)return;
+  const box=$('#list');box.textContent='';
+  r.data.forEach((l,i)=>{
+    const b=document.createElement('button');
+    b.className='step ghost '+l.tier;b.style.setProperty('--i',i);b.disabled=!l.unlocked;
+    const t=document.createElement('span');t.textContent='เลเวล '+l.id+'  '+l.title;
+    const s=document.createElement('span');s.className='st';
+    s.textContent=(l.passed?'ผ่านแล้ว':l.unlocked?'เริ่มเลย':'ล็อก')+' · '+TIER[l.tier];
+    b.append(t,s);
+    b.onclick=()=>{cur=l;$('#play').classList.remove('hidden');$('#pcode').textContent=l.prompt;$('#ans').value='';$('#msg').textContent='';$('#ans').focus()};
+    box.append(b);
+  });
+}
+async function auth(kind){
+  const r=await api(kind,{username:$('#u').value,password:$('#p').value});
+  $('#amsg').textContent=r.ok?'':r.data.error;
+  if(r.ok)load();
+}
+async function send(){
+  if(!cur)return;
+  const r=await api('submit',{level_id:cur.id,answer:$('#ans').value});
+  const m=$('#msg');
+  if(!r.ok){m.textContent=r.data.error;m.style.color='var(--bad)';return}
+  m.textContent=r.data.correct?'ถูกต้อง ผ่านเลเวลนี้แล้ว':'ยังไม่ถูก ลองอ่านโค้ดอีกรอบ';
+  m.style.color=r.data.correct?'var(--ok)':'var(--bad)';
+  if(r.data.correct)load();
+}
+$('#ans').addEventListener('keydown',e=>{if(e.key==='Enter')send()});
+async function out(){await api('logout',{});location.reload()}
+load();
+</script>
+</body>
+</html>
